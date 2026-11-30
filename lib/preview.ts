@@ -9,7 +9,7 @@ const run = promisify(execFile);
 /** Longest side of a preview picture, in pixels. */
 const MAX_SIDE = 900;
 /** Pictures being taken at any one moment. Each costs a little CPU. */
-const AT_ONCE = 3;
+const AT_ONCE = 4;
 /** A picture this fresh is handed out again rather than retaken. */
 const FRESH_FOR_MS = 700;
 

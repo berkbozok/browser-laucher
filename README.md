@@ -59,7 +59,10 @@ turned off from here.
 its normal window on the left and its incognito window on the right. Each box
 is a live picture of that window, retaken every couple of seconds, with the
 page's title and address underneath (Firefox only gives the title). A window
-you close yourself drops off the list. Windows behind other windows are
+you close yourself drops off the list. Only the boxes you can see are kept
+up to date: every picture costs macOS some work, so with thirty windows open
+the ones scrolled out of sight wait, and catch up as soon as you scroll to
+them. Windows behind other windows are
 pictured too, with one catch: Safari and Opera stop drawing a window that is
 covered, so its picture goes blank (see [Troubleshooting](#troubleshooting)).
 

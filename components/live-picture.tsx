@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MarkBox } from "@/lib/types";
 
 /** Places to mark in red on the picture, from a comparison. */
@@ -35,19 +35,35 @@ export function LivePicture({
   className?: string;
 }) {
   const [picture, setPicture] = useState<string | null>(null);
+  const box = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let stopped = false;
     let timer: number | undefined;
     let current: string | null = null;
+    let fetching = false;
+    // Only boxes on screen (or about to be) are kept up to date. Every
+    // picture costs macOS a new capture process, which it checks and flags;
+    // thirty boxes refreshing at once, most of them scrolled out of sight,
+    // were enough to bog the whole machine down.
+    let inView = false;
+    // Cancels the request in flight when the box goes away. Browsers send
+    // only six requests to one server at a time, so with thirty boxes a
+    // request nobody waits for any more holds up the ones that matter.
+    // (React starts every box twice in development, which made the first
+    // round of pictures arrive only after a second, useless round.)
+    const cancel = new AbortController();
 
     const refresh = async () => {
-      // Nobody is looking at a hidden tab, so don't take pictures for it.
-      if (document.visibilityState === "visible") {
+      window.clearTimeout(timer);
+      fetching = true;
+      // Nobody is looking at a hidden tab or a box scrolled out of sight,
+      // so don't take pictures for them.
+      if (document.visibilityState === "visible" && inView) {
         try {
           const response = await fetch(
             `/api/preview/${encodeURIComponent(windowKey)}`,
-            { cache: "no-store" },
+            { cache: "no-store", signal: cancel.signal },
           );
           if (response.ok) {
             const next = URL.createObjectURL(await response.blob());
@@ -66,12 +82,26 @@ export function LivePicture({
           // The server didn't answer; the next round will try again.
         }
       }
+      fetching = false;
       if (!stopped) timer = window.setTimeout(() => void refresh(), every);
     };
 
-    void refresh();
+    // Coming into view: a fresh picture straight away rather than at the
+    // next round. The first report says whether it starts out in view.
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        const was = inView;
+        inView = entries.some((entry) => entry.isIntersecting);
+        if (inView && !was && !fetching && !stopped) void refresh();
+      },
+      { rootMargin: "300px 0px" },
+    );
+    if (box.current) watcher.observe(box.current);
+
     return () => {
       stopped = true;
+      watcher.disconnect();
+      cancel.abort();
       window.clearTimeout(timer);
       if (current) URL.revokeObjectURL(current);
     };
@@ -79,6 +109,7 @@ export function LivePicture({
 
   return (
     <span
+      ref={box}
       className={`relative block overflow-hidden bg-zinc-100 dark:bg-zinc-950 ${className}`}
     >
       {picture ? (

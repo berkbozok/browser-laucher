@@ -45,6 +45,8 @@ import { nameList, plural } from "@/lib/words";
 
 /** How often the page asks what its windows are showing. */
 const WATCH_EVERY_MS = 4000;
+/** The longest wait between looks, however many browsers are open. */
+const WATCH_MAX_MS = 12_000;
 /** How many addresses are remembered for the URL field's suggestions. */
 const RECENT_MAX = 8;
 
@@ -237,23 +239,36 @@ export function Launcher() {
     if (listChanging) return;
 
     let cancelled = false;
+    let timer: number | undefined;
     const look = async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const response = await requestJson<WindowsResponse>("/api/windows");
-        if (cancelled) return;
-        setWindows(response.windows);
-        setMayCapture(response.mayCapture);
-      } catch {
-        // The next round will try again.
+      let browsersOpen = 0;
+      if (document.visibilityState === "visible") {
+        try {
+          const response = await requestJson<WindowsResponse>("/api/windows");
+          if (cancelled) return;
+          setWindows(response.windows);
+          setMayCapture(response.mayCapture);
+          browsersOpen = new Set(response.windows.map((w) => w.browser)).size;
+        } catch {
+          // The next round will try again.
+        }
       }
+      if (cancelled) return;
+      // Each look asks every browser with windows open, one script each.
+      // With many open, look less often, so the pictures get the machine.
+      // The next look is only planned once this one is answered, so slow
+      // answers can't pile up.
+      const wait = Math.min(
+        WATCH_MAX_MS,
+        Math.max(WATCH_EVERY_MS, browsersOpen * 700),
+      );
+      timer = window.setTimeout(() => void look(), wait);
     };
 
     void look();
-    const timer = window.setInterval(() => void look(), WATCH_EVERY_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [listTurn, listChanging]);
 

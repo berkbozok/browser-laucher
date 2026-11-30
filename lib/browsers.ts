@@ -483,6 +483,27 @@ export async function openInBrowsers(
   const detected = new Map((await detectBrowsers()).map((b) => [b.id, b]));
   // Browsers that weren't running and that we started for this launch.
   const started: StartedBrowser[] = [];
+  // Private windows that are made by pressing the browser's menu (Safari,
+  // Orion). That needs the browser in front, which every other browser
+  // opening at the same moment keeps taking, so these wait until the rest
+  // are open and are then made one at a time.
+  const byMenu: { browser: InstalledBrowser; result: OpenResult }[] = [];
+  const noteUntracked = (result: OpenResult, outcome: WindowOutcome) => {
+    if (!outcome.ok || outcome.handle || result.untracked) return;
+    result.untracked = outcome.untracked;
+    result.untrackedDetail = outcome.detail;
+  };
+  const openPrivate = async (browser: InstalledBrowser, result: OpenResult) => {
+    const extra = await openWindow(browser, url, {
+      isPrivate: true,
+      // Don't sit through a second unanswered permission prompt.
+      track: result.untracked !== "not-allowed",
+    });
+    noteUntracked(result, extra);
+    result.privateWindow = extra.ok
+      ? { status: "opened", handle: extra.handle }
+      : { status: "failed", error: extra.error };
+  };
 
   const openOne = async (id: string): Promise<OpenResult> => {
     const found = detected.get(id);
@@ -502,33 +523,22 @@ export async function openInBrowsers(
     const result: OpenResult = normal.ok
       ? { id, name, ok: true }
       : { id, name, ok: false, error: normal.error };
-    const noteUntracked = (outcome: WindowOutcome) => {
-      if (!outcome.ok || outcome.handle || result.untracked) return;
-      result.untracked = outcome.untracked;
-      result.untrackedDetail = outcome.detail;
-    };
     if (normal.ok) result.handle = normal.handle;
     if (normal.ok && normal.handle && normal.startedBrowser) {
       const { pid, startedAt } = normal.handle;
       started.push({ browser: id, pid, startedAt });
     }
-    noteUntracked(normal);
+    noteUntracked(result, normal);
 
     // The normal window goes first so a browser that wasn't running is
     // already up by the time the private window is requested.
     if (includePrivate) {
       if (!browser.supportsPrivate) {
         result.privateWindow = { status: "unsupported" };
+      } else if (browser.privateViaMenu && ids.length > 1) {
+        byMenu.push({ browser, result });
       } else {
-        const extra = await openWindow(browser, url, {
-          isPrivate: true,
-          // Don't sit through a second unanswered permission prompt.
-          track: result.untracked !== "not-allowed",
-        });
-        noteUntracked(extra);
-        result.privateWindow = extra.ok
-          ? { status: "opened", handle: extra.handle }
-          : { status: "failed", error: extra.error };
+        await openPrivate(browser, result);
       }
     }
     return result;
@@ -536,6 +546,7 @@ export async function openInBrowsers(
 
   const launch = Date.now();
   const results = await Promise.all([...new Set(ids)].map(openOne));
+  for (const { browser, result } of byMenu) await openPrivate(browser, result);
 
   // Remember every window we can find again, so the page can list them,
   // show them and close them, whether or not this reply reaches it.

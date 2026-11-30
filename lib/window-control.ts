@@ -484,11 +484,26 @@ function closeWindows(request) {
 }
 
 // What each window is showing right now, in the order the handles came in.
+// Whether macOS itself still shows this window of the browser's. Used to
+// double-check a "gone": a browser that is busy (with thirty windows opening
+// at once, say) can answer that a window doesn't exist when it does, and a
+// window forgotten that way drops off the list for good.
+function stillOnScreen(handle, cache) {
+  if (typeof handle.screenId !== "number") return false;
+  if (!cache[handle.pid]) {
+    cache[handle.pid] = onScreenWindows(handle.pid).map(function (w) {
+      return w.kCGWindowNumber;
+    });
+  }
+  return cache[handle.pid].indexOf(handle.screenId) !== -1;
+}
+
 function describeWindows(request) {
   var running = runningApp(request.appPath);
+  var onScreen = {};
   var windows = request.handles.map(function (handle) {
     var win = windowFor(request, running, handle);
-    if (!win) return { open: false };
+    if (!win) return { open: stillOnScreen(handle, onScreen) };
     var info = { open: true };
     try {
       if (request.kind === "chromium") {
@@ -717,7 +732,10 @@ async function script<T>(request: Record<string, unknown>): Promise<Reply<T>> {
     // Killed by the timeout: almost always the permission prompt going
     // unanswered, which is the same situation as a refusal.
     const timedOut =
-      typeof error === "object" && error !== null && "killed" in error && error.killed === true;
+      typeof error === "object" &&
+      error !== null &&
+      "killed" in error &&
+      error.killed === true;
     // The error's own message repeats the whole command, script and all, so
     // say what happened in a line instead, with what osascript printed.
     const stderr =
@@ -1047,10 +1065,17 @@ export async function reloadTrackedWindows(
   appPath: string,
   handles: readonly WindowHandle[],
 ): Promise<ActOutcome> {
-  return acted(await script({ action: "reload-windows", kind, appPath, handles }));
+  return acted(
+    await script({ action: "reload-windows", kind, appPath, handles }),
+  );
 }
 
-export type ScreenRect = { x: number; y: number; width: number; height: number };
+export type ScreenRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 /** The part of the main screen that windows may use. */
 export async function usableScreenArea(): Promise<ScreenRect | null> {
@@ -1065,7 +1090,9 @@ export async function arrangeTrackedWindows(
   appPath: string,
   items: readonly { handle: WindowHandle; bounds: ScreenRect }[],
 ): Promise<ActOutcome> {
-  return acted(await script({ action: "arrange-windows", kind, appPath, items }));
+  return acted(
+    await script({ action: "arrange-windows", kind, appPath, items }),
+  );
 }
 
 /** The permissions that can be looked up without asking for them. */
