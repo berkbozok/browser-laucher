@@ -5,23 +5,70 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export type Layout = "tile" | { width: number; height: number };
 
 /**
+ * Windows are never tiled smaller than this. Narrower than 1024 points, most
+ * sites switch to their tablet or phone layout, which isn't what you want to
+ * look at by accident.
+ */
+export const SMALLEST = { width: 1024, height: 680 };
+
+/** The size a new window gets when the browser would open it smaller than SMALLEST. */
+export const NEW_WINDOW = { width: 1280, height: 800 };
+
+/**
  * Splits `area` into a grid with one cell per window, as close to square as
  * the count allows and never taller than it is wide. The last row may have
  * cells to spare.
+ *
+ * When the cells would be smaller than SMALLEST, the windows keep that size
+ * and overlap instead, spread evenly over the area so that every window's
+ * top left corner shows.
  */
 export function tile(area: Rect, count: number): Rect[] {
   if (count <= 0) return [];
   const columns = Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / columns);
-  const width = Math.floor(area.width / columns);
-  const height = Math.floor(area.height / rows);
+  const cellWidth = Math.floor(area.width / columns);
+  const cellHeight = Math.floor(area.height / rows);
+  const width = Math.min(area.width, Math.max(cellWidth, SMALLEST.width));
+  const height = Math.min(area.height, Math.max(cellHeight, SMALLEST.height));
+  // A whole cell apart when they fit side by side, closer when they overlap.
+  const stepX =
+    columns > 1
+      ? Math.min(cellWidth, Math.floor((area.width - width) / (columns - 1)))
+      : 0;
+  const stepY =
+    rows > 1
+      ? Math.min(cellHeight, Math.floor((area.height - height) / (rows - 1)))
+      : 0;
 
   return Array.from({ length: count }, (_, index) => ({
-    x: area.x + (index % columns) * width,
-    y: area.y + Math.floor(index / columns) * height,
+    x: area.x + (index % columns) * stepX,
+    y: area.y + Math.floor(index / columns) * stepY,
     width,
     height,
   }));
+}
+
+/**
+ * For a window a browser opened smaller than SMALLEST (browsers reuse the
+ * size of the window used last, however small): the rectangle to give it
+ * instead, NEW_WINDOW-sized where it was, moved only as far as it takes to
+ * stay inside `area`. Null when it is big enough already.
+ */
+export function grownToFit(window: Rect, area: Rect): Rect | null {
+  if (window.width >= SMALLEST.width && window.height >= SMALLEST.height) {
+    return null;
+  }
+  const width = Math.min(NEW_WINDOW.width, area.width);
+  const height = Math.min(NEW_WINDOW.height, area.height);
+  const clamp = (value: number, low: number, high: number) =>
+    Math.max(low, Math.min(value, high));
+  return {
+    x: clamp(window.x, area.x, area.x + area.width - width),
+    y: clamp(window.y, area.y, area.y + area.height - height),
+    width,
+    height,
+  };
 }
 
 /** How far each window is shifted from the one before it. */
@@ -43,10 +90,7 @@ export function cascade(
   // How many steps fit before a window would stick out.
   const room = Math.max(
     1,
-    1 +
-      Math.floor(
-        Math.min(area.width - width, area.height - height) / STEP,
-      ),
+    1 + Math.floor(Math.min(area.width - width, area.height - height) / STEP),
   );
 
   return Array.from({ length: Math.max(0, count) }, (_, index) => ({

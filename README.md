@@ -38,6 +38,13 @@ it. Turn on **Tile after opening** to have the windows laid out side by side
 straight away instead of on top of each other. The URL field remembers the
 addresses you used lately.
 
+**Window sizes.** No window is made smaller than 1024×680 points, because
+below 1024 wide most sites switch to their tablet or phone layout. Tiling
+more windows than fit at that size overlaps them in an even, staggered grid
+instead of shrinking them. And since browsers open a new window at the size
+of the one used last, a new window that comes out smaller than that is made
+1280×800 where it opened.
+
 A browser that wasn't running is started first and then given its window;
 Chrome-family browsers started this way skip their welcome, "make me your
 default browser" and "restore pages?" prompts. Prompts a page shows itself
@@ -67,7 +74,7 @@ launcher's windows in the browsers that are ticked at that moment:
 | --- | --- |
 | Go to address | Sends every window to the address in the URL field. |
 | Reload | Reloads every window. |
-| Arrange… | Tiles them to fill the screen, or gives them all one width (narrow, tablet, laptop, desktop) to compare layouts. |
+| Arrange… | Tiles them to fill the screen (never smaller than 1024×680), or gives them all one width (narrow, tablet, laptop, desktop) to compare layouts. |
 | Save pictures | Saves a full-size picture of each window into a new folder under `~/Pictures/Browser Launcher` and shows it in Finder. |
 | Compare with… | Pick one window as the reference. Every other window gets a label (**Same** or **N differences**) and the places where its page looks different are marked in red on its picture, also in the enlarged view. |
 | Close | Closes them, and only them. Windows you opened yourself are never touched. Untick a browser first to keep its windows. |

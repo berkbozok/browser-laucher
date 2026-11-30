@@ -32,6 +32,12 @@ export type OpenRequest = {
   browsers: string[];
   /** Also open the URL in a private (incognito) window in each browser. */
   includePrivate?: boolean;
+  /**
+   * Make new windows a usable size when the browser opens them smaller
+   * (it reuses the size of its last window). Not needed when they are tiled
+   * straight afterwards.
+   */
+  growSmallWindows?: boolean;
 };
 
 /**

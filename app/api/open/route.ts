@@ -9,7 +9,12 @@ export async function POST(request: Request) {
   const body = await readOwnJson(request);
   if ("rejection" in body) return body.rejection;
 
-  const { url: rawUrl, browsers, includePrivate } = body.payload;
+  const {
+    url: rawUrl,
+    browsers,
+    includePrivate,
+    growSmallWindows,
+  } = body.payload;
 
   if (typeof rawUrl !== "string") {
     return badRequest("Missing the URL to open.");
@@ -31,12 +36,16 @@ export async function POST(request: Request) {
   }
 
   if (!isSupportedPlatform) {
-    return badRequest("Opening browsers is only supported on macOS for now.", 501);
+    return badRequest(
+      "Opening browsers is only supported on macOS for now.",
+      501,
+    );
   }
 
   const openedAt = Date.now();
   const results = await openInBrowsers(url, browsers, {
     includePrivate: includePrivate === true,
+    growSmallWindows: growSmallWindows === true,
   });
   const response: OpenResponse = { url, openedAt, results };
   return Response.json(response);

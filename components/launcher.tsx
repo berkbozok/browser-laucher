@@ -369,6 +369,7 @@ export function Launcher() {
       url: target,
       browsers: ids,
       includePrivate: incognito,
+      growSmallWindows: !tileOnOpen,
     };
     try {
       const { results } = await postJson<OpenResponse>("/api/open", request);

@@ -10,7 +10,7 @@ import {
   SAME_WIDTH_WITHIN,
   type Picture,
 } from "./compare";
-import { arrange, type Layout } from "./layout";
+import { arrange, grownToFit, type Layout } from "./layout";
 import {
   comparablePictureOfWindow,
   pictureOfWindow,
@@ -471,7 +471,14 @@ async function openWindow(
 export async function openInBrowsers(
   url: string,
   ids: readonly string[],
-  { includePrivate = false }: { includePrivate?: boolean } = {},
+  {
+    includePrivate = false,
+    growSmallWindows = false,
+  }: {
+    includePrivate?: boolean;
+    /** Give new windows a usable size if the browser opened them too small. */
+    growSmallWindows?: boolean;
+  } = {},
 ): Promise<OpenResult[]> {
   const detected = new Map((await detectBrowsers()).map((b) => [b.id, b]));
   // Browsers that weren't running and that we started for this launch.
@@ -553,7 +560,56 @@ export async function openInBrowsers(
     }),
   );
   await noteStartedBrowsers(started);
+  if (growSmallWindows) await growTooSmall(results, detected);
   return results;
+}
+
+/**
+ * Browsers open a new window at the size of the one used last, however
+ * small (after tiling thirty windows, say). Windows of this launch that came
+ * out smaller than a usable size are made bigger where they are. Best effort:
+ * a window that can't be resized is simply left as it is.
+ */
+async function growTooSmall(
+  results: OpenResult[],
+  detected: Map<string, DetectedBrowser>,
+): Promise<void> {
+  const area = await usableScreenArea().catch(() => null);
+  if (!area) return;
+  await Promise.all(
+    results.map(async (result) => {
+      const browser = drivable(detected.get(result.id));
+      if (!browser) return;
+      const handles = [
+        result.handle,
+        result.privateWindow?.status === "opened"
+          ? result.privateWindow.handle
+          : undefined,
+      ].filter((handle): handle is WindowHandle => handle !== undefined);
+      if (handles.length === 0) return;
+      try {
+        const bounds = await boundsOfTrackedWindows(
+          browser.scripting,
+          browser.appPath,
+          handles,
+        );
+        const items = handles.flatMap((handle, index) => {
+          const now = bounds[index];
+          const target = now ? grownToFit(now, area) : null;
+          return target ? [{ handle, bounds: target }] : [];
+        });
+        if (items.length > 0) {
+          await arrangeTrackedWindows(
+            browser.scripting,
+            browser.appPath,
+            items,
+          );
+        }
+      } catch {
+        // Leave the window as the browser made it.
+      }
+    }),
+  );
 }
 
 /**
