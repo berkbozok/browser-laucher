@@ -537,6 +537,7 @@ function WindowBox({
             windowKey={target.key}
             every={refreshEvery}
             label={what}
+            hidden={target.hidden === true}
             marks={
               compared && !("error" in compared)
                 ? { aspect: compared.aspect, boxes: compared.marks }

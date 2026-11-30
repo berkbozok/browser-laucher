@@ -725,6 +725,7 @@ export async function listOpenWindows(): Promise<WindowsResponse> {
               title: state?.title,
               url: state?.url,
               hasPreview: typeof item.handle.screenId === "number",
+              hidden: state?.hidden,
             },
           ];
         });

@@ -5,14 +5,17 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export type Layout = "tile" | { width: number; height: number };
 
 /**
- * Windows are never tiled smaller than this. Narrower than 1024 points, most
- * sites switch to their tablet or phone layout, which isn't what you want to
- * look at by accident.
+ * Windows are never tiled smaller than this (or the screen, if that is
+ * smaller): a common laptop size, comfortably above the 1024 points under
+ * which most sites switch to their tablet or phone layout.
  */
-export const SMALLEST = { width: 1024, height: 680 };
+export const SMALLEST = { width: 1280, height: 800 };
 
-/** The size a new window gets when the browser would open it smaller than SMALLEST. */
-export const NEW_WINDOW = { width: 1280, height: 800 };
+/**
+ * The size a new window gets when the browser would open it smaller than
+ * SMALLEST, cut down to the screen if need be.
+ */
+export const NEW_WINDOW = { width: 1440, height: 900 };
 
 /**
  * Splits `area` into a grid with one cell per window, as close to square as
@@ -56,7 +59,11 @@ export function tile(area: Rect, count: number): Rect[] {
  * stay inside `area`. Null when it is big enough already.
  */
 export function grownToFit(window: Rect, area: Rect): Rect | null {
-  if (window.width >= SMALLEST.width && window.height >= SMALLEST.height) {
+  const enough = {
+    width: Math.min(SMALLEST.width, area.width),
+    height: Math.min(SMALLEST.height, area.height),
+  };
+  if (window.width >= enough.width && window.height >= enough.height) {
     return null;
   }
   const width = Math.min(NEW_WINDOW.width, area.width);

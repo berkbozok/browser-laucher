@@ -38,12 +38,13 @@ it. Turn on **Tile after opening** to have the windows laid out side by side
 straight away instead of on top of each other. The URL field remembers the
 addresses you used lately.
 
-**Window sizes.** No window is made smaller than 1024×680 points, because
-below 1024 wide most sites switch to their tablet or phone layout. Tiling
+**Window sizes.** No window is made smaller than 1280×800 points (or the
+screen, if that is smaller), comfortably above the 1024 points under which
+most sites switch to their tablet or phone layout. Tiling
 more windows than fit at that size overlaps them in an even, staggered grid
 instead of shrinking them. And since browsers open a new window at the size
 of the one used last, a new window that comes out smaller than that is made
-1280×800 where it opened.
+1440×900 where it opened.
 
 A browser that wasn't running is started first and then given its window;
 Chrome-family browsers started this way skip their welcome, "make me your
@@ -77,7 +78,7 @@ launcher's windows in the browsers that are ticked at that moment:
 | --- | --- |
 | Go to address | Sends every window to the address in the URL field. |
 | Reload | Reloads every window. |
-| Arrange… | Tiles them to fill the screen (never smaller than 1024×680), or gives them all one width (narrow, tablet, laptop, desktop) to compare layouts. |
+| Arrange… | Tiles them to fill the screen (never smaller than 1280×800), or gives them all one width (narrow, tablet, laptop, desktop) to compare layouts. |
 | Save pictures | Saves a full-size picture of each window into a new folder under `~/Pictures/Browser Launcher` and shows it in Finder. |
 | Compare with… | Pick one window as the reference. Every other window gets a label (**Same** or **N differences**) and the places where its page looks different are marked in red on its picture, also in the enlarged view. |
 | Close | Closes them, and only them. Windows you opened yourself are never touched. Untick a browser first to keep its windows. |
@@ -185,7 +186,7 @@ Notes:
 | What you see | Why, and what to do |
 | --- | --- |
 | A browser takes a minute to open, then can't be closed from the launcher | macOS was waiting for you to allow control of that browser. Find the "… wants to control …" prompt (it can hide behind windows) and click Allow, or turn the browser on under System Settings → Privacy & Security → Automation → (the app running the launcher). Then open it again. |
-| A live picture is blank or black | The window is covered by other windows, and Safari and Opera don't draw covered windows. Bring it forward, or tile the windows. Opera keeps drawing if the launcher started it. |
+| A live picture is blank, black or frozen | The window is completely covered by other windows (often the launcher page itself), and some browsers stop drawing a window nobody can see. The box then says "Hidden behind other windows · may be paused". Click it to bring the window forward, or keep the windows visible, e.g. with the launcher page on another screen. Chrome-family browsers the launcher starts itself keep drawing. |
 | No pictures at all, only titles | Screen Recording isn't allowed yet. See [Permissions](#permissions-macos-asks-for); macOS needs the app restarted afterwards. |
 | Safari opens only a normal window | Accessibility isn't allowed for the app running the launcher. |
 | A newly installed browser asks "Are you sure you want to open it?" | macOS does that once for anything downloaded. Click Open; the launcher then carries on. |

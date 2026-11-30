@@ -22,6 +22,7 @@ export function LivePicture({
   label,
   fit = "cover",
   marks = null,
+  hidden = false,
   className = "",
 }: {
   windowKey: string;
@@ -32,9 +33,13 @@ export function LivePicture({
   /** "cover" fills the box from the top; "contain" shows the whole window. */
   fit?: "cover" | "contain";
   marks?: PictureMarks | null;
+  /** The window is completely covered by others right now. */
+  hidden?: boolean;
   className?: string;
 }) {
   const [picture, setPicture] = useState<string | null>(null);
+  // The last few pictures came back exactly the same.
+  const [unchanged, setUnchanged] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -42,6 +47,8 @@ export function LivePicture({
     let timer: number | undefined;
     let current: string | null = null;
     let fetching = false;
+    let lastSize = -1;
+    let sameInARow = 0;
     // Only boxes on screen (or about to be) are kept up to date. Every
     // picture costs macOS a new capture process, which it checks and flags;
     // thirty boxes refreshing at once, most of them scrolled out of sight,
@@ -63,10 +70,23 @@ export function LivePicture({
         try {
           const response = await fetch(
             `/api/preview/${encodeURIComponent(windowKey)}`,
-            { cache: "no-store", signal: cancel.signal },
+            {
+              cache: "no-store",
+              // A request that never comes back mustn't stop this box from
+              // ever updating again.
+              signal: AbortSignal.any([
+                cancel.signal,
+                AbortSignal.timeout(15_000),
+              ]),
+            },
           );
           if (response.ok) {
-            const next = URL.createObjectURL(await response.blob());
+            const blob = await response.blob();
+            // The same size twice running is, for a picture, the same picture.
+            sameInARow = blob.size === lastSize ? sameInARow + 1 : 0;
+            lastSize = blob.size;
+            setUnchanged(sameInARow >= 2);
+            const next = URL.createObjectURL(blob);
             if (stopped) {
               URL.revokeObjectURL(next);
               return;
@@ -128,6 +148,13 @@ export function LivePicture({
           Waiting for a picture…
         </span>
       )}
+      {picture && hidden && unchanged ? (
+        // Some browsers stop drawing a window nobody can see, so a picture
+        // that stops changing while its window is covered is probably that.
+        <span className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] rounded-md bg-black/75 px-2 py-1 text-[0.6875rem] leading-tight text-white backdrop-blur-sm">
+          Hidden behind other windows · may be paused · click to show
+        </span>
+      ) : null}
       {picture && marks && marks.boxes.length > 0 ? (
         // Scaled and placed exactly like the picture under it.
         <svg

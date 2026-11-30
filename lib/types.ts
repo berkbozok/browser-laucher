@@ -119,6 +119,11 @@ export type OpenWindow = {
   url?: string;
   /** Whether a live picture of the window can be asked for. */
   hasPreview: boolean;
+  /**
+   * Completely covered by other windows. Some browsers stop drawing such a
+   * window, so its live picture can stop changing until it shows again.
+   */
+  hidden?: boolean;
 };
 
 export type WindowsResponse = {

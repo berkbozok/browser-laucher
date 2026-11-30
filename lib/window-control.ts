@@ -498,13 +498,51 @@ function stillOnScreen(handle, cache) {
   return cache[handle.pid].indexOf(handle.screenId) !== -1;
 }
 
+// Whether every bit of a window is covered by the windows in front of it.
+// macOS then tells the browser its window can't be seen, and some browsers
+// stop drawing it until it shows again. stack: macOS's on-screen windows,
+// front to back. A window that isn't on screen at all (minimised, on
+// another desktop) doesn't count as covered.
+function fullyCovered(screenId, stack) {
+  var at = -1;
+  for (var i = 0; i < stack.length; i++) {
+    if (stack[i].kCGWindowNumber === screenId) { at = i; break; }
+  }
+  if (at <= 0) return false;
+  var me = stack[at].kCGWindowBounds;
+  var above = stack.slice(0, at).map(function (w) { return w.kCGWindowBounds; });
+  // Points every 6 screen points, edges included: a sliver is enough to count
+  // as seen.
+  for (var y = me.Y + 1; y < me.Y + me.Height; y += 6) {
+    for (var x = me.X + 1; x < me.X + me.Width; x += 6) {
+      var hit = false;
+      for (var k = 0; k < above.length && !hit; k++) {
+        var b = above[k];
+        hit = x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height;
+      }
+      if (!hit) return false;
+    }
+  }
+  return true;
+}
+
 function describeWindows(request) {
   var running = runningApp(request.appPath);
   var onScreen = {};
+  var stack = null;
   var windows = request.handles.map(function (handle) {
     var win = windowFor(request, running, handle);
     if (!win) return { open: stillOnScreen(handle, onScreen) };
     var info = { open: true };
+    if (typeof handle.screenId === "number") {
+      try {
+        if (!stack) {
+          stack = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0)))
+            .filter(function (w) { return w.kCGWindowLayer === 0; });
+        }
+        info.hidden = fullyCovered(handle.screenId, stack);
+      } catch (error) {}
+    }
     try {
       if (request.kind === "chromium") {
         info.title = win.activeTab.title();
@@ -962,7 +1000,13 @@ export async function closeTrackedWindows(
 }
 
 /** What one tracked window is showing; `open: false` once it is gone. */
-export type WindowState = { open: boolean; title?: string; url?: string };
+export type WindowState = {
+  open: boolean;
+  title?: string;
+  url?: string;
+  /** Completely covered by other windows, so the browser may not be drawing it. */
+  hidden?: boolean;
+};
 
 export type DescribeOutcome =
   /** `mayCapture`: pictures of windows are allowed (null if unknown). */

@@ -21,7 +21,7 @@ test("tiling uses a grid that is never taller than it is wide", () => {
 });
 
 test("tiled windows on a big screen stay on it and don't overlap", () => {
-  const big = { x: 0, y: 25, width: 3840, height: 2100 };
+  const big = { x: 0, y: 25, width: 3840, height: 2400 };
   const cells = tile(big, 7);
   assert.equal(cells.length, 7);
   for (const cell of cells) {
@@ -67,6 +67,12 @@ test("a window opened too small is made a usable size, inside the screen", () =>
   assert.ok(grown.y + grown.height <= laptop.y + laptop.height);
   assert.equal(
     grownToFit({ x: 60, y: 40, width: 1300, height: 850 }, laptop),
+    null,
+  );
+  // On a screen smaller than SMALLEST, a window as big as the screen is enough.
+  const small = { x: 0, y: 25, width: 1200, height: 750 };
+  assert.equal(
+    grownToFit({ x: 0, y: 25, width: 1200, height: 750 }, small),
     null,
   );
 });
