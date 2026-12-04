@@ -52,9 +52,14 @@ default browser" and "restore pages?" prompts. Prompts a page shows itself
 (cookie banners, sign-up boxes) and Safari's or Firefox's own prompts can't be
 turned off from here.
 
-**Pick browsers quickly.** Under the Browsers heading, *Chrome family*,
-*Firefox family* and *Safari family* tick a whole family at once, and
-**Save this selection** keeps your own set under a name.
+**Pick browsers quickly.** Under the Browsers heading, **Classic** ticks the
+browsers the launcher drives reliably end to end: Chrome, Chrome Canary,
+Chromium, Brave, Edge, Helium, Vivaldi, Firefox, Firefox Developer Edition,
+Zen, LibreWolf, Floorp and Safari (Opera's quirks, DuckDuckGo and Tor, which
+can't be followed, and previews are left out). It is also what is ticked the
+first time. *Chrome family*, *Firefox family* and *Safari family* tick a
+whole family at once, and **Save this selection** keeps your own set under a
+name.
 
 **Open windows.** After you press Open, a list appears: one line per browser,
 its normal window on the left and its incognito window on the right. Each box
@@ -84,9 +89,13 @@ launcher's windows in the browsers that are ticked at that moment:
 | Close | Closes them, and only them. Windows you opened yourself are never touched. Untick a browser first to keep its windows. |
 
 With **Quit browsers when closing** on, Close also quits a browser, but only
-one that wasn't running until the launcher opened it, and only once it has no
-windows left. A browser you already had open is never quit, and neither is
-one that brought back windows from last time when it started.
+one that wasn't running until the launcher opened it. It is quit when all
+that's left in it is what it put up by itself when the launcher started it
+(its start page, the windows it brought back from last time); quitting keeps
+those for next time, as quitting always does. A window opened in it since,
+by you, keeps it running, and a browser you already had open is never quit.
+DuckDuckGo, which can't be scripted, is quit the same way when the launcher
+started it.
 
 ### Comparing pages
 

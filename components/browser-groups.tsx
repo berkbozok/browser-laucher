@@ -39,12 +39,25 @@ export function BrowserGroups({
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const installedIds = new Set(installed.map((browser) => browser.id));
+  const classicIds = installed
+    .filter((browser) => browser.classic)
+    .map((browser) => browser.id);
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <span className="mr-1 text-xs text-zinc-500 dark:text-zinc-400">
         Pick:
       </span>
+      {classicIds.length > 0 ? (
+        <button
+          type="button"
+          className={chip}
+          onClick={() => onPick(classicIds)}
+          title="The browsers the launcher drives reliably: Chrome and Firefox variants, Brave, Edge, Safari and the like"
+        >
+          Classic · {classicIds.length}
+        </button>
+      ) : null}
       {FAMILIES.flatMap(({ engine, label }) => {
         const ids = installed
           .filter((browser) => browser.engine === engine)

@@ -52,7 +52,9 @@ import {
   focusTrackedWindow,
   navigateTrackedWindows,
   openTrackedWindow,
+  quitRun,
   reloadTrackedWindows,
+  runningInfo,
   usableScreenArea,
   type ActedHow,
   type ActOutcome,
@@ -91,6 +93,13 @@ type BrowserDefinition = {
    * hand).
    */
   scripting?: ScriptingKind;
+  /**
+   * One of the "Classic" set: a browser the launcher drives reliably end to
+   * end (opens, follows, refreshes and closes its windows every time).
+   * Opera's quirks, DuckDuckGo and Tor (can't be followed) and previews
+   * are left out.
+   */
+  classic?: boolean;
 };
 
 /**
@@ -105,6 +114,7 @@ type BrowserDefinition = {
 const CATALOG: readonly BrowserDefinition[] = [
   {
     id: "chrome",
+    classic: true,
     name: "Google Chrome",
     engine: "chromium",
     macApps: ["Google Chrome.app"],
@@ -113,6 +123,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "brave",
+    classic: true,
     name: "Brave",
     engine: "chromium",
     macApps: ["Brave Browser.app"],
@@ -121,6 +132,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "helium",
+    classic: true,
     name: "Helium",
     engine: "chromium",
     macApps: ["Helium.app"],
@@ -129,6 +141,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "firefox",
+    classic: true,
     name: "Firefox",
     engine: "firefox",
     macApps: ["Firefox.app"],
@@ -137,6 +150,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "safari",
+    classic: true,
     name: "Safari",
     engine: "webkit",
     macApps: ["Safari.app"],
@@ -153,6 +167,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "edge",
+    classic: true,
     name: "Microsoft Edge",
     engine: "chromium",
     macApps: ["Microsoft Edge.app"],
@@ -161,6 +176,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "vivaldi",
+    classic: true,
     name: "Vivaldi",
     engine: "chromium",
     macApps: ["Vivaldi.app"],
@@ -178,6 +194,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "chromium",
+    classic: true,
     name: "Chromium",
     engine: "chromium",
     macApps: ["Chromium.app"],
@@ -192,6 +209,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "zen",
+    classic: true,
     name: "Zen",
     engine: "firefox",
     macApps: ["Zen.app", "Zen Browser.app"],
@@ -200,6 +218,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "librewolf",
+    classic: true,
     name: "LibreWolf",
     engine: "firefox",
     macApps: ["LibreWolf.app"],
@@ -208,6 +227,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "floorp",
+    classic: true,
     name: "Floorp",
     engine: "firefox",
     macApps: ["Floorp.app"],
@@ -229,6 +249,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "firefox-dev",
+    classic: true,
     name: "Firefox Developer Edition",
     engine: "firefox",
     macApps: ["Firefox Developer Edition.app"],
@@ -237,6 +258,7 @@ const CATALOG: readonly BrowserDefinition[] = [
   },
   {
     id: "chrome-canary",
+    classic: true,
     name: "Chrome Canary",
     engine: "chromium",
     macApps: ["Google Chrome Canary.app"],
@@ -268,6 +290,8 @@ export type DetectedBrowser = {
   linksFollowLastWindow: boolean;
   /** See BrowserDefinition.scripting. */
   scripting: ScriptingKind | null;
+  /** See BrowserDefinition.classic. */
+  classic: boolean;
 };
 
 type InstalledBrowser = DetectedBrowser & { appPath: string };
@@ -319,6 +343,7 @@ export async function detectBrowsers(): Promise<DetectedBrowser[]> {
         definition.privateFlag !== undefined ||
         definition.scripting === "safari",
       privateViaMenu: definition.scripting === "safari",
+      classic: definition.classic === true,
       linksFollowLastWindow: definition.linksFollowLastWindow ?? false,
       scripting: definition.scripting ?? null,
     })),
@@ -390,7 +415,12 @@ function firefoxSteps(
 
 type WindowOutcome =
   /** `startedBrowser`: the browser wasn't running and was launched for this. */
-  | { ok: true; handle: WindowHandle; startedBrowser?: boolean }
+  | {
+      ok: true;
+      handle: WindowHandle;
+      startedBrowser?: boolean;
+      startWindows?: (string | number)[];
+    }
   | { ok: true; handle?: undefined; untracked: Untracked; detail?: string }
   | { ok: false; error: string };
 
@@ -430,6 +460,7 @@ async function openWindow(
               ok: true,
               handle: tracked.handle,
               startedBrowser: tracked.startedBrowser,
+              startWindows: tracked.startWindows,
             }
           : { ok: true, untracked: "unidentified", detail: tracked.detail };
       }
@@ -516,17 +547,42 @@ export async function openInBrowsers(
     }
     const browser: InstalledBrowser = { ...found, appPath };
 
+    // A browser that can't be scripted can still be quit by Close if we
+    // are the ones who started it, so note whether it is running yet.
+    const wasRunning = browser.scripting
+      ? null
+      : ((await runningInfo(appPath))?.pid ?? 0) !== 0;
     const normal = await openWindow(browser, url, {
       isPrivate: false,
       track: true,
     });
+    if (wasRunning === false && normal.ok) {
+      for (let tries = 0; tries < 25; tries++) {
+        const now = await runningInfo(appPath);
+        if (now && now.pid !== 0) {
+          started.push({
+            browser: id,
+            pid: now.pid,
+            startedAt: now.startedAt,
+            scriptless: true,
+          });
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
     const result: OpenResult = normal.ok
       ? { id, name, ok: true }
       : { id, name, ok: false, error: normal.error };
     if (normal.ok) result.handle = normal.handle;
     if (normal.ok && normal.handle && normal.startedBrowser) {
       const { pid, startedAt } = normal.handle;
-      started.push({ browser: id, pid, startedAt });
+      started.push({
+        browser: id,
+        pid,
+        startedAt,
+        startWindows: normal.startWindows,
+      });
     }
     noteUntracked(result, normal);
 
@@ -807,6 +863,31 @@ export async function closeOpenWindows(
       return result;
     }),
   );
+
+  // Browsers that can't be scripted (DuckDuckGo, say) have no windows on
+  // the list, but if the launcher started them, Close can still quit them.
+  if (quitStarted && selection.browsers) {
+    const asked = new Set(selection.browsers);
+    const scriptless = started.filter(
+      (run) => run.scriptless && asked.has(run.browser),
+    );
+    for (const run of scriptless) {
+      const found = detected.get(run.browser);
+      if (!found?.appPath) continue;
+      const quit = await quitRun(found.appPath, run).catch(() => false);
+      // Quit now, or already gone some other way: the run is over either way.
+      finishedRuns.push(run);
+      if (quit) {
+        results.push({
+          id: run.browser,
+          name: found.name,
+          closed: 0,
+          alreadyGone: 0,
+          quit: true,
+        });
+      }
+    }
+  }
 
   await forgetWindows(done);
   await forgetStartedBrowsers(finishedRuns);

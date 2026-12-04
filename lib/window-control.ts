@@ -121,7 +121,10 @@ function screenIdOf(request, windowId) {
 
 // The reply for a window that is now open and can be found again.
 // "startedBrowser": the browser wasn't running and we launched it for this.
-function opened(request, windowId, startedBrowser) {
+// "startWindows": when we started the browser, the windows it put up by
+// itself (its start page, the session it brought back). Close may quit a
+// browser it started as long as nothing but these is left.
+function opened(request, windowId, startedBrowser, startWindows) {
   var app = runningApp(request.appPath);
   var screenId = waitUntil(function () { return screenIdOf(request, windowId); }, 2);
   return {
@@ -131,6 +134,7 @@ function opened(request, windowId, startedBrowser) {
     startedAt: app.startedAt,
     screenId: screenId,
     startedBrowser: startedBrowser === true,
+    startWindows: startedBrowser === true && startWindows ? startWindows : undefined,
   };
 }
 
@@ -232,6 +236,7 @@ function makeChromiumWindow(app, properties) {
 function openChromium(request) {
   var wasClosed = request.justStarted === true || pidOf(request.appPath) === 0;
   var app = wasClosed ? coldStart(request.appPath) : Application(request.appPath);
+  var startWindows = wasClosed ? app.windows.id() : null;
   var id = makeChromiumWindow(app, request.private ? { mode: "incognito" } : {});
   // Never report a private window that isn't one. A browser that has
   // private browsing switched off hands back a normal window instead.
@@ -255,7 +260,7 @@ function openChromium(request) {
     delay(0.8); // the browser's own window can turn up a little after ours
     closeBlankStartWindows(request, app, id);
   }
-  return opened(request, id, wasClosed);
+  return opened(request, id, wasClosed, startWindows);
 }
 
 // Presses File > New Private Window in Safari, which has no command for it.
@@ -302,6 +307,7 @@ function openSafari(request) {
   var wasClosed = request.justStarted === true || pidOf(request.appPath) === 0;
   var app = wasClosed ? coldStart(request.appPath) : Application(request.appPath);
   if (request.private) return openSafariPrivate(app, request);
+  var startWindows = wasClosed ? app.windows.id() : null;
 
   // The new document's window is found as the one that wasn't there before.
   // Taking "the front window" instead would be wrong whenever another window
@@ -321,7 +327,7 @@ function openSafari(request) {
     delay(0.8); // the browser's own window can turn up a little after ours
     closeBlankStartWindows(request, app, fresh[0]);
   }
-  return opened(request, fresh[0], wasClosed);
+  return opened(request, fresh[0], wasClosed, startWindows);
 }
 
 // Ids of the real browser windows, ignoring panels and tooltips. Each property
@@ -417,14 +423,14 @@ function windowFor(request, running, handle) {
   return win;
 }
 
-// How many windows the browser has open, of any kind, ours or not.
-function countOpenWindows(request, app) {
-  if (request.kind === "chromium") return app.windows.length;
-  if (request.kind === "firefox") return browserWindowIds(app).length;
+// The ids of the windows the browser has open, of any kind, ours or not.
+function openWindowIds(request, app) {
+  if (request.kind === "chromium") return app.windows.id();
+  if (request.kind === "firefox") return browserWindowIds(app);
   // Safari goes on listing closed windows for a while, invisible.
   return app.windows().filter(function (w) {
     try { return w.visible() || isMinimized(w); } catch (e) { return false; }
-  }).length;
+  }).map(function (w) { return w.id(); });
 }
 
 // Asks a browser to quit the way the Dock's Quit does. Safari quietly
@@ -451,6 +457,16 @@ function closeWindows(request) {
   // One of "closed", "gone" or "stuck" per handle, in the order they came.
   var outcomes = request.handles.map(function (handle) {
     var win = windowFor(request, running, handle);
+    // Helper windows our opening left behind (an empty private window, in
+    // some Firefox-based browsers) go with it, whether or not it is still
+    // there.
+    (handle.companions || []).forEach(function (id) {
+      try {
+        if (handle.pid !== running.pid || handle.startedAt !== running.startedAt) return;
+        var extra = Application(request.appPath).windows.byId(id);
+        if (extra.exists()) { touched = true; extra.close(); }
+      } catch (error) {}
+    });
     if (!win) return "gone";
     touched = true;
     win.close();
@@ -460,17 +476,27 @@ function closeWindows(request) {
   });
 
   var quit = false;
-  var ours = (request.quitRuns || []).some(function (run) {
-    return running.pid !== 0 && run.pid === running.pid && run.startedAt === running.startedAt;
-  });
+  var run = (request.quitRuns || []).filter(function (r) {
+    return running.pid !== 0 && r.pid === running.pid && r.startedAt === running.startedAt;
+  })[0];
   // Only when a window was actually found: otherwise this script hasn't
   // spoken to the browser yet, and speaking to it now could open a window.
-  if (ours && touched) {
+  if (run && touched) {
     var app = Application(request.appPath);
     // Its own start window may have turned up only after ours was opened.
     closeBlankStartWindows(request, app, null);
+    // What may be left for it still to count as ours: the windows the
+    // browser put up by itself when we started it. Quitting keeps those for
+    // next time, as quitting always does. A window opened since (by you)
+    // means it is in use, and it stays.
+    var theirs = (run.startWindows || []).map(String);
+    var onlyTheirs = function () {
+      return openWindowIds(request, app).every(function (id) {
+        return theirs.indexOf(String(id)) !== -1;
+      });
+    };
     // Windows that were just closed can take a moment to go.
-    var empty = waitUntil(function () { return countOpenWindows(request, app) === 0; }, 2.5);
+    var empty = waitUntil(onlyTheirs, 2.5);
     if (empty) {
       // Check that it really went, and ask once more if it didn't.
       var gone = function () { return pidOf(request.appPath) === 0; };
@@ -715,7 +741,32 @@ function checkControl(request) {
   return { ok: true, running: true };
 }
 
+// The browser's process and start time, without talking to the browser.
+function runningInfo(request) {
+  var app = runningApp(request.appPath);
+  return { ok: true, pid: app.pid, startedAt: app.startedAt };
+}
+
+// Quits a browser if it is still on the run given, without talking to it
+// through scripting (for browsers that can't be scripted).
+function quitRun(request) {
+  var running = runningApp(request.appPath);
+  if (running.pid === 0 || running.pid !== request.pid || running.startedAt !== request.startedAt) {
+    return { ok: true, quit: false };
+  }
+  var gone = function () { return pidOf(request.appPath) === 0; };
+  var quit = false;
+  for (var asked = 0; asked < 2 && !quit; asked++) {
+    var copy = $.NSRunningApplication.runningApplicationWithProcessIdentifier(running.pid);
+    if (!copy.isNil()) copy.terminate;
+    quit = waitUntil(gone, 4) === true;
+  }
+  return { ok: true, quit: quit };
+}
+
 var ACTIONS = {
+  "running-info": runningInfo,
+  "quit-run": quitRun,
   "navigate-windows": navigateWindows,
   "reload-windows": reloadWindows,
   "window-bounds": boundsOfWindows,
@@ -791,8 +842,16 @@ async function script<T>(request: Record<string, unknown>): Promise<Reply<T>> {
 }
 
 export type TrackedOpen =
-  /** `startedBrowser`: the browser wasn't running and was launched for this. */
-  | { opened: true; handle: WindowHandle; startedBrowser: boolean }
+  /**
+   * `startedBrowser`: the browser wasn't running and was launched for this.
+   * `startWindows`: then, the windows it put up by itself.
+   */
+  | {
+      opened: true;
+      handle: WindowHandle;
+      startedBrowser: boolean;
+      startWindows?: (string | number)[];
+    }
   /** The window is open, but we couldn't tell which one it is. */
   | { opened: true; handle: null; detail: string }
   /** Nothing was opened this way. */
@@ -871,15 +930,31 @@ async function openByWatchingWindows(
   // Exactly one new window is ours. None, or several at once, and we can't
   // say which one is, so we don't claim any.
   if (after?.ok && after.ids.length === 1) {
+    const ours = after.ids[0];
+    // Loading the page in a second step (private windows) can leave a
+    // window of its own behind in some Firefox-based browsers. Whatever
+    // appears in the moments after is ours too, and goes when ours does.
+    let companions: (string | number)[] | undefined;
+    if (steps.load && before.ok) {
+      const extra = await script<WindowList>({
+        action: "await-new-windows",
+        appPath,
+        known: [...before.ids, ours],
+        seconds: 1.5,
+      });
+      if (extra.ok && extra.ids.length > 0) companions = extra.ids;
+    }
     return {
       opened: true,
       startedBrowser,
+      startWindows: startedBrowser && before.ok ? before.ids : undefined,
       handle: {
-        windowId: after.ids[0],
+        windowId: ours,
         pid: after.pid,
         startedAt: after.startedAt,
         // Firefox uses the window server's number as the window's id.
-        screenId: after.ids[0],
+        screenId: ours,
+        ...(companions ? { companions } : {}),
       },
     };
   }
@@ -932,7 +1007,10 @@ export async function openTrackedWindow(options: {
   }
 
   const reply = await script<
-    | (WindowHandle & { startedBrowser?: boolean })
+    | (WindowHandle & {
+        startedBrowser?: boolean;
+        startWindows?: (string | number)[];
+      })
     | { windowId?: undefined; unidentified: string }
   >({
     action: kind === "safari" ? "open-safari" : "open-chromium",
@@ -950,6 +1028,7 @@ export async function openTrackedWindow(options: {
   return {
     opened: true,
     startedBrowser: reply.startedBrowser === true,
+    startWindows: reply.startWindows,
     handle: {
       windowId: reply.windowId,
       pid: reply.pid,
@@ -957,6 +1036,34 @@ export async function openTrackedWindow(options: {
       screenId: reply.screenId ?? null,
     },
   };
+}
+
+/** A browser's process and when it started; pid 0 when it isn't running. */
+export async function runningInfo(
+  appPath: string,
+): Promise<{ pid: number; startedAt: number } | null> {
+  const reply = await script<{ pid: number; startedAt: number }>({
+    action: "running-info",
+    appPath,
+  });
+  return reply.ok ? { pid: reply.pid, startedAt: reply.startedAt } : null;
+}
+
+/**
+ * Quits a browser if it is still on the given run, without scripting it
+ * (for browsers that can't be scripted). Resolves to whether it quit.
+ */
+export async function quitRun(
+  appPath: string,
+  run: { pid: number; startedAt: number },
+): Promise<boolean> {
+  const reply = await script<{ quit: boolean }>({
+    action: "quit-run",
+    appPath,
+    pid: run.pid,
+    startedAt: run.startedAt,
+  });
+  return reply.ok && reply.quit;
 }
 
 /** "stuck": asked to close, but stayed open. */
@@ -980,7 +1087,11 @@ export async function closeTrackedWindows(
   kind: ScriptingKind,
   appPath: string,
   handles: readonly WindowHandle[],
-  quitRuns: readonly { pid: number; startedAt: number }[] = [],
+  quitRuns: readonly {
+    pid: number;
+    startedAt: number;
+    startWindows?: (string | number)[];
+  }[] = [],
 ): Promise<CloseOutcome> {
   const reply = await script<{ outcomes: ClosedHow[]; quit?: boolean }>({
     action: "close-windows",

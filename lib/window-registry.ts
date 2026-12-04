@@ -37,6 +37,14 @@ export type StartedBrowser = {
   browser: string;
   pid: number;
   startedAt: number;
+  /**
+   * The windows the browser put up by itself when the launcher started it
+   * (its start page, the session it brought back). Close may quit it as
+   * long as nothing else is open in it.
+   */
+  startWindows?: (string | number)[];
+  /** A browser that can't be scripted: Close can only quit it. */
+  scriptless?: boolean;
 };
 
 type Saved = { windows: RegisteredWindow[]; started: StartedBrowser[] };

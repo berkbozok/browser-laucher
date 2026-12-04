@@ -23,6 +23,7 @@ export async function GET(request: Request) {
       engine: browser.engine,
       installed: browser.appPath !== null,
       supportsPrivate: browser.supportsPrivate,
+      classic: browser.classic,
       // Pressing another app's menu is what macOS guards with Accessibility.
       needsAccessibility: browser.privateViaMenu,
     })),

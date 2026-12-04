@@ -191,11 +191,18 @@ export function Launcher() {
 
         restored.current = true;
         const prefs = readPrefs();
+        // The first time, start with the Classic set (or everything, if
+        // none of it is installed).
+        const classic = result.browsers
+          .filter((browser) => browser.installed && browser.classic)
+          .map((browser) => browser.id);
         setSelected(
           new Set(
             prefs
               ? prefs.selected.filter((id) => installed.includes(id))
-              : installed,
+              : classic.length > 0
+                ? classic
+                : installed,
           ),
         );
         if (!prefs) return;

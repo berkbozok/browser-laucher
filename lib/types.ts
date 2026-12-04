@@ -8,6 +8,8 @@ export type BrowserInfo = {
   engine: "chromium" | "firefox" | "webkit";
   /** Whether this browser can be told to open a private (incognito) window. */
   supportsPrivate: boolean;
+  /** One of the browsers the launcher drives reliably: the "Classic" set. */
+  classic: boolean;
   /**
    * True when that private window only works after the person has switched
    * on the macOS Accessibility permission (Safari and Orion).
@@ -57,6 +59,11 @@ export type WindowHandle = {
    * taken by. Null when it couldn't be worked out.
    */
   screenId?: number | null;
+  /**
+   * Helper windows that opening this one left behind (an empty private
+   * window, in some Firefox-based browsers). They are closed along with it.
+   */
+  companions?: (string | number)[];
 };
 
 /**
